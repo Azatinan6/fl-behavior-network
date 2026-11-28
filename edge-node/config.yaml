@@ -1,0 +1,52 @@
+node:
+  name: "kiosk-macbook-01"
+  site_code: "IST-TERM-1"
+  coordinator_url: "http://localhost:8080"
+  alert_cooldown_seconds: 2.5
+
+camera:
+  source: 0
+  width: 960
+  height: 540
+
+perception:
+  window_size: 30
+  min_detection_conf: 0.5
+  min_tracking_conf: 0.5
+  privacy_black_canvas: true
+
+model:
+  version: "st-gcn-ae-v1.0-local"
+  alpha: 0.05
+  threshold_margin: 1.8
+  min_threshold: 0.008
+  pos_weight: 0.4
+  calibration_epochs: 25
+  save_path: "../storage/models/kiosk-macbook-01-local.pt"
+
+interview:
+  auto_advance_seconds: 12    # Her soru ekranda kaç saniye kalsın (SPACE ile manuel de geçilebilir)
+  questions:
+    - id: "Q0_BASELINE"
+      phase: "BASELINE"
+      text: "Calibration: Please look at the camera and breathe normally."
+    - id: "Q1_PURPOSE"
+      phase: "INTERVIEW"
+      text: "What is the purpose of your trip to the country?"
+    - id: "Q2_DURATION"
+      phase: "INTERVIEW"
+      text: "How long do you plan to stay in the country?"
+    - id: "Q3_ACCOMMODATION"
+      phase: "INTERVIEW"
+      text: "Where will you be staying during your visit?"
+    - id: "Q4_RETURN"
+      phase: "INTERVIEW"
+      text: "Do you have a return ticket? When are you planning to return home?"
+    - id: "Q5_FINANCES"
+      phase: "INTERVIEW"
+      text: "Who is paying for your trip, and how will you cover your expenses?"
+
+federated:
+  enabled: true
+  clip_norm: 1.0           # C: L2 norm kırpma sınırı
+  noise_multiplier: 0.05   # sigma: Gauss DP gürültü çarpanı

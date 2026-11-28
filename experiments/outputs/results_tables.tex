@@ -1,0 +1,19 @@
+% Auto-generated IEEE Results Table
+\begin{table}[t]
+\centering
+\caption{Comparative Evaluation of Centralized, Local, and DP-FedAvg ST-GCN Models Across 4 Border Kiosks}
+\label{tab:main_results}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Method} & \textbf{AUC-ROC} & \textbf{F1} & \textbf{Prec.} & \textbf{Rec.} & \textbf{FPR} & \textbf{MIA AUC} \\
+\midrule
+Centralized (No Privacy) & 0.908 & 0.000 & 0.000 & 0.000 & 0.000 & 0.492 \\
+Local-Only (Single Kiosk) & 0.817 & 0.739 & 0.746 & 0.733 & 0.250 & 0.827 \\
+FedAvg ($\sigma=0$) & 0.745 & 0.000 & 0.000 & 0.000 & 0.000 & 0.490 \\
+DP-FedAvg ($\sigma=0.02$) & 0.724 & 0.000 & 0.000 & 0.000 & 0.000 & 0.493 \\
+DP-FedAvg ($\sigma=0.05$, Proposed) & 0.715 & 0.000 & 0.000 & 0.000 & 0.000 & 0.491 \\
+DP-FedAvg ($\sigma=0.10$) & 0.710 & 0.000 & 0.000 & 0.000 & 0.000 & 0.494 \\
+\bottomrule
+\end{tabular}}
+\end{table}

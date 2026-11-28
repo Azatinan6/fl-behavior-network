@@ -1,0 +1,32 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: fl-behavior-coordinator
+
+  datasource:
+    url: jdbc:postgresql://localhost:5434/fl_behavior_db
+    username: fl_admin
+    password: fl_secret_password
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 50MB
+      max-request-size: 50MB
+
+fl:
+  storage:
+    models-dir: ../storage/models
+  aggregation:
+    min-nodes-per-round: 2

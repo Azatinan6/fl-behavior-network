@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: fl-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fl_behavior_db
+      POSTGRES_USER: fl_admin
+      POSTGRES_PASSWORD: fl_secret_password
+    ports:
+      - "5434:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fl_admin -d fl_behavior_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pg_data:

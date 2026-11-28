@@ -1,0 +1,26 @@
+# macOS
+.DS_Store
+
+# Java / Maven / STS
+coordinator-server/target/
+*.class
+.classpath
+.project
+.settings/
+
+# Python & Sanal Ortam
+edge-node/.venv/
+__pycache__/
+*.pyc
+.vscode/
+
+# Gizli Cihaz Token'ları (Zero-Trust güvenlik)
+edge-node/.node_credentials.json
+edge-node/.peer_beta_credentials.json
+*.credentials.json
+
+# Üretilen Ağır Model ve Güncelleme Dosyaları
+storage/models/*.pt
+storage/models/*.json
+storage/models/*.npz
+storage/models/updates/
