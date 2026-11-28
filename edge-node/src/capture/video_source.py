@@ -12,11 +12,16 @@ class VideoSource:
             )
         self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
         self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
+        # Bazı Windows kameraları istenen çözünürlüğü yok sayıp 640x480 döndürür;
+        # HUD yazıları kırpılmasın diye kareyi her zaman hedef boyuta getiriyoruz.
+        self.target_size = (width, height)
 
     def read_frame(self):
         ok, frame = self.cap.read()
         if not ok:
             return None
+        if (frame.shape[1], frame.shape[0]) != self.target_size:
+            frame = cv2.resize(frame, self.target_size, interpolation=cv2.INTER_LINEAR)
         # Webcam'de ayna etkisi (doğal kiosk deneyimi için)
         if isinstance(self.source, int):
             frame = cv2.flip(frame, 1)

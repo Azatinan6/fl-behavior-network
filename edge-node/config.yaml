@@ -25,7 +25,7 @@ model:
   save_path: "../storage/models/kiosk-macbook-01-local.pt"
 
 interview:
-  auto_advance_seconds: 12    # Her soru ekranda kaç saniye kalsın (SPACE ile manuel de geçilebilir)
+  auto_advance_seconds: 15   # Her soru ekranda kaç saniye kalsın (SPACE ile manuel de geçilebilir)
   questions:
     - id: "Q0_BASELINE"
       phase: "BASELINE"
