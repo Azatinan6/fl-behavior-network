@@ -10,10 +10,21 @@ class FeatureWindowBuilder:
     D = 6 -> [norm_x, norm_y, norm_z, vx, vy, visibility]
     """
 
-    def __init__(self, window_size: int = 30):
+    def __init__(self, window_size: int = 30, keep_global_motion: bool = False):
+        """
+        keep_global_motion:
+            False (varsayılan, kiosk): hız, omuz merkezine göre hizalanmış koordinatlardan hesaplanır.
+                Kişinin sahnede yer değiştirmesi silinir, sadece eklemlerin gövdeye göre hareketi kalır.
+                Kioskta yolcu yerinde durduğu için bu doğru davranış.
+            True (ör. ShanghaiTech deneyi): hız, sahnedeki gerçek yer değiştirmeden hesaplanır ve
+                kişinin boyuna bölünür. Koşma, bisiklet gibi hızlı yer değiştirmeler korunur.
+            Kanal sayısı iki durumda da aynıdır, model değişmez.
+        """
         self.window_size = window_size
+        self.keep_global_motion = keep_global_motion
         self.buffer = deque(maxlen=window_size)
         self.prev_norm_xyz: Optional[np.ndarray] = None
+        self.prev_raw_xy: Optional[np.ndarray] = None
 
     def push(self, joints: np.ndarray) -> Tuple[Optional[np.ndarray], float]:
         """
@@ -36,10 +47,15 @@ class FeatureWindowBuilder:
         # Zamansal fark (hareket hızı: ΔX)
         if self.prev_norm_xyz is None:
             vel_xy = np.zeros((joints.shape[0], 2), dtype=np.float32)
+        elif self.keep_global_motion:
+            # Sahnedeki gerçek yer değiştirme / kişinin boyu (burun-kalça dikey mesafesi)
+            body_height = max(float(np.ptp(xyz[:, 1])), 0.05)
+            vel_xy = ((xyz[:, :2] - self.prev_raw_xy) / body_height).astype(np.float32)
         else:
             vel_xy = (norm_xyz[:, :2] - self.prev_norm_xyz[:, :2]).astype(np.float32)
 
         self.prev_norm_xyz = norm_xyz
+        self.prev_raw_xy = xyz[:, :2].copy()
 
         # Görsel geri bildirim için basit anlık hareket enerjisi (Adım 4'te yerini ST-GCN skoru alacak)
         motion_energy = float(np.mean(np.linalg.norm(vel_xy, axis=1)))
@@ -57,3 +73,4 @@ class FeatureWindowBuilder:
     def reset(self):
         self.buffer.clear()
         self.prev_norm_xyz = None
+        self.prev_raw_xy = None

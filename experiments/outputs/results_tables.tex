@@ -1,19 +1,19 @@
 % Auto-generated IEEE Results Table
 \begin{table}[t]
 \centering
-\caption{Comparative Evaluation of Centralized, Local, and DP-FedAvg ST-GCN Models Across 4 Border Kiosks}
+\caption{Comparative Evaluation of Centralized, Local, and DP-FedAvg ST-GCN Models Across 4 Sites (Synthetic Kiosk Data; window-level evaluation). Threshold: 95th percentile of normal validation scores; F1$_{max}$: best F1 over all thresholds; TPR@5\%: detection rate at 5\% FPR.}
 \label{tab:main_results}
 \resizebox{\columnwidth}{!}{%
-\begin{tabular}{lcccccc}
+\begin{tabular}{lcccccccc}
 \toprule
-\textbf{Method} & \textbf{AUC-ROC} & \textbf{F1} & \textbf{Prec.} & \textbf{Rec.} & \textbf{FPR} & \textbf{MIA AUC} \\
+\textbf{Method} & \textbf{AUC-ROC} & \textbf{F1} & \textbf{Prec.} & \textbf{Rec.} & \textbf{FPR} & \textbf{F1$_{max}$} & \textbf{TPR@5\%} & \textbf{MIA AUC} \\
 \midrule
-Centralized (No Privacy) & 0.908 & 0.000 & 0.000 & 0.000 & 0.000 & 0.492 \\
-Local-Only (Single Kiosk) & 0.817 & 0.739 & 0.746 & 0.733 & 0.250 & 0.827 \\
-FedAvg ($\sigma=0$) & 0.745 & 0.000 & 0.000 & 0.000 & 0.000 & 0.490 \\
-DP-FedAvg ($\sigma=0.02$) & 0.724 & 0.000 & 0.000 & 0.000 & 0.000 & 0.493 \\
-DP-FedAvg ($\sigma=0.05$, Proposed) & 0.715 & 0.000 & 0.000 & 0.000 & 0.000 & 0.491 \\
-DP-FedAvg ($\sigma=0.10$) & 0.710 & 0.000 & 0.000 & 0.000 & 0.000 & 0.494 \\
+Centralized (No Privacy) & 0.886 & 0.809 & 0.916 & 0.725 & 0.067 & 0.827 & 0.725 & 0.489 \\
+Local-Only (Single Kiosk) & 0.805 & 0.725 & 0.569 & 1.000 & 0.758 & 0.743 & 0.592 & 0.831 \\
+FedAvg ($\sigma=0$) & 0.785 & 0.706 & 0.877 & 0.592 & 0.083 & 0.769 & 0.583 & 0.491 \\
+DP-FedAvg ($\sigma=0.02$) & 0.734 & 0.547 & 0.831 & 0.408 & 0.083 & 0.797 & 0.400 & 0.495 \\
+DP-FedAvg ($\sigma=0.05$, Proposed) & 0.673 & 0.467 & 0.830 & 0.325 & 0.067 & 0.727 & 0.325 & 0.490 \\
+DP-FedAvg ($\sigma=0.10$) & 0.781 & 0.670 & 0.878 & 0.542 & 0.075 & 0.727 & 0.525 & 0.501 \\
 \bottomrule
 \end{tabular}}
 \end{table}

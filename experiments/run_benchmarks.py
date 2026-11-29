@@ -1,3 +1,4 @@
+import argparse
 import copy
 import sys
 import time
@@ -6,7 +7,14 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
-from sklearn.metrics import f1_score, precision_score, recall_score, roc_auc_score, roc_curve
+from sklearn.metrics import (
+    f1_score,
+    precision_recall_curve,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+    roc_curve,
+)
 
 # edge-node/src modüllerini doğrudan kullan
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -117,18 +125,83 @@ def train_local_epochs(model: STGCNAutoencoder, train_np: np.ndarray, epochs: in
 
 
 @torch.no_grad()
-def compute_scores(model: STGCNAutoencoder, windows_np: np.ndarray) -> np.ndarray:
+def compute_scores(model: STGCNAutoencoder, windows_np: np.ndarray, batch_size: int = 1024) -> np.ndarray:
+    # Parça parça hesapla: gerçek veride on binlerce pencere tek seferde belleğe sığmayabilir
     model.eval()
-    data = torch.tensor(windows_np, dtype=torch.float32)
-    recon = model(data[..., :5])
-    return compute_combined_error(data, recon, pos_weight=0.4).cpu().numpy()
+    out = []
+    for i in range(0, len(windows_np), batch_size):
+        data = torch.tensor(windows_np[i : i + batch_size], dtype=torch.float32)
+        recon = model(data[..., :5])
+        out.append(compute_combined_error(data, recon, pos_weight=0.4).cpu().numpy())
+    return np.concatenate(out)
 
 
-def evaluate_model(model: STGCNAutoencoder, val_norm: np.ndarray, x_test: np.ndarray, y_test: np.ndarray):
+# Eşik: doğrulama kümesindeki (sadece normal) skorların %95'lik değeri.
+# Kioskta da aynı mantık kullanılıyor (alpha = 0.05). Önceki sürümdeki ekstra "* 1.25" payı,
+# federe modellerde eşiği tüm anomali skorlarının üstüne çıkarıyor ve F1/Precision/Recall'ı 0 yapıyordu.
+VAL_QUANTILE = 0.95
+TARGET_FPR = 0.05
+
+
+def split_train_val(train_norm: np.ndarray, val_fraction: float = 0.1, min_val: int = 8):
+    """Her kioskun normal verisini eğitim ve eşik belirleme (doğrulama) kümelerine ayırır."""
+    n_val = max(min_val, int(len(train_norm) * val_fraction))
+    return train_norm[:-n_val], train_norm[-n_val:]
+
+
+def combine_frame_meta(sites_data):
+    """Kioskların kare bilgisini (varsa) tek yapıda birleştirir. Sentetik veride yoktur -> None."""
+    if any(len(d) < 4 for d in sites_data):
+        return None
+    metas = [d[3] for d in sites_data]
+    masks = {}
+    for m in metas:
+        masks.update(m["masks"])
+    return {
+        "clip": np.concatenate([m["clip"] for m in metas]),
+        "start": np.concatenate([m["start"] for m in metas]),
+        "end": np.concatenate([m["end"] for m in metas]),
+        "masks": masks,
+    }
+
+
+def frame_level_scores(window_scores: np.ndarray, frame_meta: dict):
+    """
+    Pencere (kişi) skorlarını kare skorlarına çevirir.
+    ShanghaiTech'in etiketi kareye aittir ("bu karede anormal biri var"), kişiye değil. Bu yüzden
+    her karenin skoru, o kareyi kapsayan pencerelerin (yani o karedeki kişilerin) EN YÜKSEK skorudur.
+    Hiç kimsenin görünmediği kareler en düşük skoru alır (anomali yok kabul edilir).
+    Literatürdeki standart değerlendirme budur (ör. STG-NF).
+    """
+    floor = float(np.min(window_scores))
+    all_scores, all_labels = [], []
+    for clip_name in sorted(frame_meta["masks"]):
+        mask = frame_meta["masks"][clip_name]
+        frame_scores = np.full(len(mask), -np.inf)
+        idx = np.where(frame_meta["clip"] == clip_name)[0]
+        for i in idx:
+            a, b = frame_meta["start"][i], min(frame_meta["end"][i], len(mask) - 1)
+            frame_scores[a : b + 1] = np.maximum(frame_scores[a : b + 1], window_scores[i])
+        frame_scores[np.isinf(frame_scores)] = floor
+        all_scores.append(frame_scores)
+        all_labels.append(mask)
+    return np.concatenate(all_scores), np.concatenate(all_labels)
+
+
+def evaluate_model(
+    model: STGCNAutoencoder,
+    val_norm: np.ndarray,
+    x_test: np.ndarray,
+    y_test: np.ndarray,
+    frame_meta: dict | None = None,
+):
     val_scores = compute_scores(model, val_norm)
-    threshold = float(np.quantile(val_scores, 0.95)) * 1.25
+    threshold = float(np.quantile(val_scores, VAL_QUANTILE))
 
     test_scores = compute_scores(model, x_test)
+    if frame_meta is not None:
+        # Gerçek veri: kare bazında değerlendir (etiketler kareye ait)
+        test_scores, y_test = frame_level_scores(test_scores, frame_meta)
     preds = (test_scores > threshold).astype(int)
 
     auc = float(roc_auc_score(y_test, test_scores))
@@ -137,14 +210,26 @@ def evaluate_model(model: STGCNAutoencoder, val_norm: np.ndarray, x_test: np.nda
     rec = float(recall_score(y_test, preds, zero_division=0))
     fpr = float(np.mean(preds[y_test == 0] == 1))
 
-    # Basit kayıp tabanlı MIA saldırısı (üye normal eğitim verisi vs üye olmayan normal test verisi)
+    # Eşikten bağımsız ek metrikler:
+    # - best_f1: tüm olası eşikler içinde ulaşılabilecek en iyi F1 (modelin tavanı; test etiketiyle seçildiği için "oracle")
+    # - tpr_at_fpr5: yanlış alarm oranı %5 iken yakalanan anomali oranı (operasyonel bakış)
+    p_curve, r_curve, _ = precision_recall_curve(y_test, test_scores)
+    f1_curve = 2 * p_curve * r_curve / np.clip(p_curve + r_curve, 1e-12, None)
+    best_f1 = float(np.max(f1_curve))
+    fpr_c, tpr_c, _ = roc_curve(y_test, test_scores)
+    tpr_at_fpr5 = float(np.interp(TARGET_FPR, fpr_c, tpr_c))
+
     return {
         "auc": auc,
         "f1": f1,
         "precision": prec,
         "recall": rec,
         "fpr": fpr,
+        "best_f1": best_f1,
+        "tpr_at_fpr5": tpr_at_fpr5,
+        "threshold": threshold,
         "test_scores": test_scores,
+        "eval_labels": y_test,  # Pencere etiketleri (sentetik) veya kare etiketleri (gerçek veri)
     }
 
 
@@ -182,14 +267,21 @@ def run_federated_experiment(
     clip_norm: float = 1.0,
     noise_multiplier: float = 0.05,
     apply_dp: bool = True,
+    seed: int | None = None,
 ):
     torch.manual_seed(42)
     global_model = STGCNAutoencoder(a_hat)
+    if seed is not None:
+        # Model başlangıcı tüm tekrarlarda aynı; DP gürültüsü ve mini-batch sırası tohuma göre değişir
+        np.random.seed(seed)
+        torch.manual_seed(seed)
 
-    all_val_norm = np.concatenate([d[0][-8:] for d in sites_data], axis=0)
+    splits = [split_train_val(d[0]) for d in sites_data]
+    frame_meta = combine_frame_meta(sites_data)
+    all_val_norm = np.concatenate([val for _, val in splits], axis=0)
     all_x_test = np.concatenate([d[1] for d in sites_data], axis=0)
     all_y_test = np.concatenate([d[2] for d in sites_data], axis=0)
-    all_train_member = np.concatenate([d[0][:-8] for d in sites_data], axis=0)
+    all_train_member = np.concatenate([tr for tr, _ in splits], axis=0)
     all_non_member = all_x_test[all_y_test == 0]
 
     round_aucs = []
@@ -198,8 +290,7 @@ def run_federated_experiment(
         updates = []
         counts = []
 
-        for train_norm, _, _ in sites_data:
-            local_train = train_norm[:-8]
+        for local_train, _ in splits:
             local_model = copy.deepcopy(global_model)
             train_local_epochs(local_model, local_train, epochs=8, lr=6e-3)
             local_params = extract_flat_parameters(local_model)
@@ -220,22 +311,115 @@ def run_federated_experiment(
         agg_weights = fedavg_aggregate(updates, counts)
         load_flat_parameters(global_model, agg_weights)
 
-        metrics = evaluate_model(global_model, all_val_norm, all_x_test, all_y_test)
+        metrics = evaluate_model(global_model, all_val_norm, all_x_test, all_y_test, frame_meta)
         round_aucs.append(metrics["auc"])
 
-    final_metrics = evaluate_model(global_model, all_val_norm, all_x_test, all_y_test)
+    final_metrics = evaluate_model(global_model, all_val_norm, all_x_test, all_y_test, frame_meta)
     final_metrics["mia_auc"] = evaluate_mia_auc(global_model, all_train_member, all_non_member)
     final_metrics["round_aucs"] = round_aucs
     return final_metrics, global_model
 
 
-def main():
-    print("[EXP] 4 heterojen sınır kontrol kiosku veri seti oluşturuluyor...")
-    a_hat = build_normalized_adjacency()
-    sites_data = [generate_kiosk_dataset(site_id=i) for i in range(4)]
+SCALAR_METRICS = ("auc", "f1", "precision", "recall", "fpr", "best_f1", "tpr_at_fpr5", "mia_auc")
 
-    all_train = np.concatenate([d[0][:-8] for d in sites_data], axis=0)
-    all_val = np.concatenate([d[0][-8:] for d in sites_data], axis=0)
+
+def run_repeated_federated(sites_data, a_hat, repeats: int, base_seed: int, **kwargs):
+    """
+    Federe deneyi 'repeats' kez farklı tohumlarla (base_seed + k) çalıştırır.
+    Skaler metriklerin ortalaması ve standart sapması (<metrik>_std) döner.
+    ROC grafiği için ilk tekrarın skorları, yakınsama grafiği için tur AUC'lerinin ortalaması kullanılır.
+    repeats=1 iken eski davranışın birebir aynısıdır.
+    """
+    if repeats <= 1:
+        res, model = run_federated_experiment(sites_data, a_hat, **kwargs)
+        res["n_repeats"] = 1
+        return res, model
+
+    runs, first_model = [], None
+    for k in range(repeats):
+        r, m = run_federated_experiment(sites_data, a_hat, seed=base_seed + k, **kwargs)
+        print(
+            f"[REP] sigma={kwargs.get('noise_multiplier', 0.0) if kwargs.get('apply_dp', True) else 0.0} "
+            f"tekrar {k + 1}/{repeats} (seed={base_seed + k}): AUC={r['auc']:.4f}",
+            flush=True,
+        )
+        runs.append(r)
+        if first_model is None:
+            first_model = m
+
+    agg = dict(runs[0])
+    for key in SCALAR_METRICS:
+        vals = np.array([r[key] for r in runs], dtype=np.float64)
+        agg[key] = float(vals.mean())
+        agg[f"{key}_std"] = float(vals.std(ddof=1))
+    round_aucs = np.array([r["round_aucs"] for r in runs], dtype=np.float64)
+    agg["round_aucs"] = round_aucs.mean(axis=0).tolist()
+    agg["round_aucs_std"] = round_aucs.std(axis=0, ddof=1).tolist()
+    agg["n_repeats"] = repeats
+    return agg, first_model
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="ST-GCN + DP-FedAvg deneyleri")
+    parser.add_argument("--dataset", choices=["synthetic", "shanghaitech"], default="synthetic",
+                        help="synthetic: kodun ürettiği kiosk verisi | shanghaitech: gerçek iskelet verisi")
+    parser.add_argument("--data-dir", default=str(ROOT_DIR / "experiments" / "data" / "ShanghaiTech"),
+                        help="ShanghaiTech klasörü (içinde pose/ ve gt/ olmalı)")
+    parser.add_argument("--max-train-per-site", type=int, default=2000,
+                        help="ShanghaiTech: kiosk başına en fazla eğitim penceresi (CPU süresini sınırlar)")
+    parser.add_argument("--seed", type=int, default=42, help="Tekrarlanabilir sonuçlar için rastgelelik tohumu")
+    parser.add_argument("--global-motion", action="store_true",
+                        help="ShanghaiTech: hızı sahnedeki gerçek yer değiştirmeden hesapla (kioskta kapalı)")
+    parser.add_argument("--clip-norm", type=float, default=1.0,
+                        help="DP-FedAvg: güncelleme kırpma sınırı C (gürültü std = sigma * C)")
+    parser.add_argument("--repeats", type=int, default=1,
+                        help="Federe deneyleri farklı tohumlarla N kez tekrarla; tabloya ortalama ± std yazılır")
+    return parser.parse_args()
+
+
+def load_sites(args):
+    if args.dataset == "synthetic":
+        print("[EXP] 4 heterojen sınır kontrol kiosku veri seti oluşturuluyor (sentetik)...")
+        return [generate_kiosk_dataset(site_id=i) for i in range(4)]
+
+    from datasets.shanghaitech_pose import load_shanghaitech_sites
+
+    print(f"[EXP] ShanghaiTech iskelet verisi 4 sanal kioska bölünüyor: {args.data_dir}")
+    return load_shanghaitech_sites(
+        args.data_dir,
+        num_sites=4,
+        max_train_per_site=args.max_train_per_site,
+        seed=args.seed,
+        keep_global_motion=args.global_motion,
+    )
+
+
+def main():
+    args = parse_args()
+    # DP gürültüsü np.random ile üretiliyor; tohum sabitlenmezse her çalıştırmada sonuçlar değişir.
+    np.random.seed(args.seed)
+    torch.manual_seed(args.seed)
+
+    # Sentetik veri eski dosya adlarına yazar; gerçek veri ayrı dosyalara yazar (biri diğerini ezmesin).
+    suffix = "" if args.dataset == "synthetic" else f"_{args.dataset}"
+    dataset_label = "Synthetic Kiosk Data" if args.dataset == "synthetic" else "ShanghaiTech Campus (Pose)"
+    if args.global_motion:
+        suffix += "_gm"
+        dataset_label += ", global motion"
+    if args.clip_norm != 1.0:
+        suffix += f"_C{args.clip_norm:g}"
+        dataset_label += f", C={args.clip_norm:g}"
+    if args.repeats > 1:
+        suffix += f"_r{args.repeats}"
+
+    a_hat = build_normalized_adjacency()
+    sites_data = load_sites(args)
+    site_splits = [split_train_val(d[0]) for d in sites_data]
+    frame_meta = combine_frame_meta(sites_data)
+    eval_level = "frame-level" if frame_meta is not None else "window-level"
+
+    all_train = np.concatenate([tr for tr, _ in site_splits], axis=0)
+    all_val = np.concatenate([val for _, val in site_splits], axis=0)
     all_x_test = np.concatenate([d[1] for d in sites_data], axis=0)
     all_y_test = np.concatenate([d[2] for d in sites_data], axis=0)
     all_non_member = all_x_test[all_y_test == 0]
@@ -244,21 +428,25 @@ def main():
     torch.manual_seed(42)
     cent_model = STGCNAutoencoder(a_hat)
     train_local_epochs(cent_model, all_train, epochs=35, lr=8e-3)
-    cent_res = evaluate_model(cent_model, all_val, all_x_test, all_y_test)
+    cent_res = evaluate_model(cent_model, all_val, all_x_test, all_y_test, frame_meta)
     cent_res["mia_auc"] = evaluate_mia_auc(cent_model, all_train, all_non_member)
 
     # 2) Local-Only Baseline (yalnızca tek cihazın verisiyle eğitim)
     torch.manual_seed(42)
     local_model = STGCNAutoencoder(a_hat)
-    train_local_epochs(local_model, sites_data[0][0][:-8], epochs=35, lr=8e-3)
-    local_res = evaluate_model(local_model, sites_data[0][0][-8:], all_x_test, all_y_test)
-    local_res["mia_auc"] = evaluate_mia_auc(local_model, sites_data[0][0][:-8], all_non_member)
+    local_train, local_val = site_splits[0]
+    train_local_epochs(local_model, local_train, epochs=35, lr=8e-3)
+    local_res = evaluate_model(local_model, local_val, all_x_test, all_y_test, frame_meta)
+    local_res["mia_auc"] = evaluate_mia_auc(local_model, local_train, all_non_member)
 
     # 3) FedAvg (DP yok) ve DP-FedAvg (farklı sigma seviyeleri)
-    fl_nodp, _ = run_federated_experiment(sites_data, a_hat, rounds=8, apply_dp=False)
-    fl_dp_002, _ = run_federated_experiment(sites_data, a_hat, rounds=8, clip_norm=1.0, noise_multiplier=0.02, apply_dp=True)
-    fl_dp_005, dp_model = run_federated_experiment(sites_data, a_hat, rounds=8, clip_norm=1.0, noise_multiplier=0.05, apply_dp=True)
-    fl_dp_010, _ = run_federated_experiment(sites_data, a_hat, rounds=8, clip_norm=1.0, noise_multiplier=0.10, apply_dp=True)
+    def run_fl(**kwargs):
+        return run_repeated_federated(sites_data, a_hat, args.repeats, args.seed, **kwargs)
+
+    fl_nodp, _ = run_fl(rounds=8, apply_dp=False)
+    fl_dp_002, _ = run_fl(rounds=8, clip_norm=args.clip_norm, noise_multiplier=0.02, apply_dp=True)
+    fl_dp_005, dp_model = run_fl(rounds=8, clip_norm=args.clip_norm, noise_multiplier=0.05, apply_dp=True)
+    fl_dp_010, _ = run_fl(rounds=8, clip_norm=args.clip_norm, noise_multiplier=0.10, apply_dp=True)
 
     # 4) Çıkarım Gecikmesi Ölçümü (100 pencere ortalaması)
     sample_win = torch.tensor(all_x_test[:1, :, :, :5], dtype=torch.float32)
@@ -279,13 +467,29 @@ def main():
     ]
 
     print("\n=== DENEY SONUÇLARI (ST-GCN + DP-FedAvg) ===")
-    print(f"{'Method':36s} | {'AUC':6s} | {'F1':6s} | {'Prec':6s} | {'Rec':6s} | {'FPR':6s} | {'MIA AUC':7s}")
-    print("-" * 88)
+    eval_labels = cent_res["eval_labels"]
+    print(
+        f"[EXP] Veri: {dataset_label} | test penceresi: {len(all_y_test)} | değerlendirme: {eval_level}, "
+        f"{len(eval_labels)} örnek (anormal oranı %{100 * eval_labels.mean():.1f})"
+    )
+    if args.repeats > 1:
+        print(f"[EXP] Federe satırlar: {args.repeats} tohumun ortalaması ± std (seed {args.seed}..{args.seed + args.repeats - 1})")
+    col_w = 6 if args.repeats <= 1 else 15
+    col_names = ["AUC", "F1", "Prec", "Rec", "FPR", "F1max", "TPR@5%", "MIA AUC"]
+    header = f"{'Method':36s} | " + " | ".join(
+        c.ljust(7 if (c == "MIA AUC" and col_w == 6) else col_w) for c in col_names
+    )
+    print(header)
+    print("-" * (108 if args.repeats <= 1 else len(header)))
+
+    def cell(r, key, nd, sep):
+        if r.get("n_repeats", 1) > 1:
+            return f"{r[key]:.{nd}f}{sep}{r[key + '_std']:.{nd}f}"
+        return f"{r[key]:.{nd}f}"
+
     for name, r in results:
-        print(
-            f"{name:36s} | {r['auc']:.4f} | {r['f1']:.4f} | {r['precision']:.4f} | "
-            f"{r['recall']:.4f} | {r['fpr']:.4f} | {r['mia_auc']:.4f}"
-        )
+        cells = [cell(r, k, 4, " ± ").ljust(col_w) if args.repeats > 1 else cell(r, k, 4, "") for k in SCALAR_METRICS]
+        print(f"{name:36s} | " + " | ".join(cells).rstrip())
     print(f"\n[SYS] Ortalama ST-GCN Çıkarım Gecikmesi: {avg_latency_ms:.3f} ms / pencere")
     print("[SYS] Bant Genişliği: Ham 960x540@15fps (~4.5 MB/s) vs. DP-FL Güncellemesi (79.9 KB/tur) -> >%99.9 tasarruf")
 
@@ -296,6 +500,11 @@ def main():
     plt.plot(rounds_x, fl_dp_002["round_aucs"], marker="s", label="DP-FedAvg (σ=0.02)")
     plt.plot(rounds_x, fl_dp_005["round_aucs"], marker="^", linewidth=2.2, label="DP-FedAvg (σ=0.05, Proposed)")
     plt.plot(rounds_x, fl_dp_010["round_aucs"], marker="d", linestyle="--", label="DP-FedAvg (σ=0.10)")
+    if args.repeats > 1:
+        for r in (fl_nodp, fl_dp_002, fl_dp_005, fl_dp_010):
+            m = np.asarray(r["round_aucs"])
+            sd = np.asarray(r["round_aucs_std"])
+            plt.fill_between(rounds_x, m - sd, m + sd, alpha=0.15)
     plt.axhline(cent_res["auc"], color="gray", linestyle=":", label="Centralized Upper Bound")
     plt.xlabel("Federated Communication Round")
     plt.ylabel("Anomaly Detection AUC-ROC")
@@ -304,7 +513,7 @@ def main():
     plt.grid(True, alpha=0.3)
     plt.legend(fontsize=8)
     plt.tight_layout()
-    plt.savefig(OUT_DIR / "fig_fl_convergence.png", dpi=300)
+    plt.savefig(OUT_DIR / f"fig_fl_convergence{suffix}.png", dpi=300)
     plt.close()
 
     # Grafik 2: ROC Eğrisi Karşılaştırması (300 DPI)
@@ -315,7 +524,7 @@ def main():
         ("FedAvg (σ=0)", fl_nodp),
         ("DP-FedAvg (σ=0.05)", fl_dp_005),
     ]:
-        fpr_c, tpr_c, _ = roc_curve(all_y_test, r["test_scores"])
+        fpr_c, tpr_c, _ = roc_curve(r["eval_labels"], r["test_scores"])
         plt.plot(fpr_c, tpr_c, label=f"{label} (AUC={r['auc']:.3f})")
     plt.plot([0, 1], [0, 1], "k--", alpha=0.4)
     plt.xlabel("False Positive Rate (FPR)")
@@ -324,7 +533,7 @@ def main():
     plt.grid(True, alpha=0.3)
     plt.legend(fontsize=8)
     plt.tight_layout()
-    plt.savefig(OUT_DIR / "fig_roc_comparison.png", dpi=300)
+    plt.savefig(OUT_DIR / f"fig_roc_comparison{suffix}.png", dpi=300)
     plt.close()
 
     # Grafik 3: Gizlilik-Fayda Dengesi (Utility AUC vs. MIA AUC)
@@ -343,33 +552,41 @@ def main():
     plt.grid(True, alpha=0.3)
     plt.legend(fontsize=8)
     plt.tight_layout()
-    plt.savefig(OUT_DIR / "fig_dp_tradeoff.png", dpi=300)
+    plt.savefig(OUT_DIR / f"fig_dp_tradeoff{suffix}.png", dpi=300)
     plt.close()
 
     # Overleaf'e doğrudan yapıştırılacak IEEE LaTeX Tablosu
+    rep_note = f" Federated rows: mean $\\pm$ std over {args.repeats} seeds." if args.repeats > 1 else ""
     tex_lines = [
         "% Auto-generated IEEE Results Table",
         "\\begin{table}[t]",
         "\\centering",
-        "\\caption{Comparative Evaluation of Centralized, Local, and DP-FedAvg ST-GCN Models Across 4 Border Kiosks}",
-        "\\label{tab:main_results}",
+        f"\\caption{{Comparative Evaluation of Centralized, Local, and DP-FedAvg ST-GCN Models Across 4 Sites ({dataset_label}; {eval_level} evaluation). "
+        f"Threshold: {int(VAL_QUANTILE * 100)}th percentile of normal validation scores; "
+        f"F1$_{{max}}$: best F1 over all thresholds; TPR@5\\%: detection rate at 5\\% FPR.{rep_note}}}",
+        f"\\label{{tab:main_results{suffix}}}",
         "\\resizebox{\\columnwidth}{!}{%",
-        "\\begin{tabular}{lcccccc}",
+        "\\begin{tabular}{lcccccccc}",
         "\\toprule",
-        "\\textbf{Method} & \\textbf{AUC-ROC} & \\textbf{F1} & \\textbf{Prec.} & \\textbf{Rec.} & \\textbf{FPR} & \\textbf{MIA AUC} \\\\",
+        "\\textbf{Method} & \\textbf{AUC-ROC} & \\textbf{F1} & \\textbf{Prec.} & \\textbf{Rec.} & \\textbf{FPR} "
+        "& \\textbf{F1$_{max}$} & \\textbf{TPR@5\\%} & \\textbf{MIA AUC} \\\\",
         "\\midrule",
     ]
     for name, r in results:
+        if r.get("n_repeats", 1) > 1:
+            vals = " & ".join(f"${r[k]:.3f} \\pm {r[k + '_std']:.3f}$" for k in SCALAR_METRICS)
+            tex_lines.append(f"{name} & {vals} \\\\")
+            continue
         tex_lines.append(
             f"{name} & {r['auc']:.3f} & {r['f1']:.3f} & {r['precision']:.3f} & "
-            f"{r['recall']:.3f} & {r['fpr']:.3f} & {r['mia_auc']:.3f} \\\\"
+            f"{r['recall']:.3f} & {r['fpr']:.3f} & {r['best_f1']:.3f} & {r['tpr_at_fpr5']:.3f} & {r['mia_auc']:.3f} \\\\"
         )
     tex_lines.extend([
         "\\bottomrule",
         "\\end{tabular}}",
         "\\end{table}",
     ])
-    (OUT_DIR / "results_tables.tex").write_text("\n".join(tex_lines), encoding="utf-8")
+    (OUT_DIR / f"results_tables{suffix}.tex").write_text("\n".join(tex_lines), encoding="utf-8")
     print(f"\n[OK] 3 adet 300 DPI grafik ve Overleaf LaTeX tablosu oluşturuldu: {OUT_DIR}")
 
 

@@ -24,3 +24,6 @@ storage/models/*.pt
 storage/models/*.json
 storage/models/*.npz
 storage/models/updates/
+
+# Deney veri setleri (büyük dosyalar, repoya konmaz; bkz. experiments/datasets/README.md)
+experiments/data/
