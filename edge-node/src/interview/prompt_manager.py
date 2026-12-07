@@ -10,9 +10,10 @@ class InterviewPromptManager:
         self.question_started_at = time.time()
         self.finished = False
 
-        # Her soru için özet istatistikler (kare, göz kırpma, hareket, anomali sayısı)
+        # Her soru için özet istatistikler: kare, göz kırpma, hareket, anomali sayısı ve
+        # skorlanan / eşiği geçen pencere sayısı (anomali oranı = anomalous / scored)
         self.stats = {
-            q["id"]: {"frames": 0, "blinks": 0, "motion_sum": 0.0, "anomalies": 0}
+            q["id"]: {"frames": 0, "blinks": 0, "motion_sum": 0.0, "anomalies": 0, "scored": 0, "anomalous": 0}
             for q in questions
         }
         self._was_blinking = False
@@ -46,6 +47,15 @@ class InterviewPromptManager:
         if not self.finished:
             self.stats[self.current_question()["id"]]["anomalies"] += 1
 
+    def record_score(self, is_anomaly: bool) -> None:
+        """Geçerli soruda skorlanan her pencere için çağrılır."""
+        if self.finished:
+            return
+        st = self.stats[self.current_question()["id"]]
+        st["scored"] += 1
+        if is_anomaly:
+            st["anomalous"] += 1
+
     def next_question(self) -> None:
         if self.current_idx + 1 < len(self.questions):
             self.current_idx += 1
@@ -69,6 +79,9 @@ class InterviewPromptManager:
                     "blinks": st["blinks"],
                     "avg_motion": st["motion_sum"] / max(st["frames"], 1),
                     "anomalies": st["anomalies"],
+                    "scored": st["scored"],
+                    "anomalous": st["anomalous"],
+                    "anomaly_ratio": st["anomalous"] / st["scored"] if st["scored"] else 0.0,
                 }
             )
         return rows
@@ -78,8 +91,9 @@ class InterviewPromptManager:
         for q in self.questions:
             st = self.stats[q["id"]]
             avg_motion = st["motion_sum"] / max(st["frames"], 1)
+            ratio = st["anomalous"] / st["scored"] if st["scored"] else 0.0
             print(
                 f"[{q['id']:14s}] frames={st['frames']:4d} | "
                 f"blinks={st['blinks']:2d} | avg_motion={avg_motion:.4f} | "
-                f"anomalies={st['anomalies']:2d} | {q['text']}"
+                f"anomalies={st['anomalies']:2d} | ratio={ratio:5.1%} | {q['text']}"
             )

@@ -37,13 +37,13 @@ def create_app(session: KioskSession) -> FastAPI:
     @app.post("/api/session/start")
     async def start():
         if not session.start():
-            return JSONResponse({"ok": False, "message": "Oturum zaten çalışıyor."}, status_code=409)
+            return JSONResponse({"ok": False, "message": "A session is already running."}, status_code=409)
         return {"ok": True}
 
     @app.post("/api/session/next")
     async def next_question():
         if not session.is_running():
-            return JSONResponse({"ok": False, "message": "Çalışan oturum yok."}, status_code=409)
+            return JSONResponse({"ok": False, "message": "No session is running."}, status_code=409)
         session.request_next()
         return {"ok": True}
 
@@ -61,7 +61,7 @@ def create_app(session: KioskSession) -> FastAPI:
     async def summary():
         data = session.get_summary()
         if data is None:
-            return JSONResponse({"ok": False, "message": "Henüz tamamlanmış oturum yok."}, status_code=404)
+            return JSONResponse({"ok": False, "message": "No completed session yet."}, status_code=404)
         return data
 
     @app.get("/video_feed")

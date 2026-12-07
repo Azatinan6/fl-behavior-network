@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,11 +12,11 @@
     <div class="brand">
       <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#1D4ED8"/><circle cx="14" cy="9" r="3" fill="none" stroke="#fff" stroke-width="2"/><path d="M7 21 L14 14 L21 21 M14 14 V12" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
       <strong>FL Behavior Network</strong>
-      <span class="muted">Kiosk Simülasyonu</span>
+      <span class="muted">Kiosk Simulation</span>
     </div>
     <div class="pills">
-      <span id="srvPill" class="pill"><span class="dot"></span><span id="srvText">Bağlanıyor…</span></span>
-      <span class="pill pill-gray">Düğüm: <b id="nodeName">—</b></span>
+      <span id="srvPill" class="pill"><span class="dot"></span><span id="srvText">Connecting…</span></span>
+      <span class="pill pill-gray">Node: <b id="nodeName">—</b></span>
       <span class="pill pill-gray">Model: <b id="flText">—</b></span>
     </div>
   </div>
@@ -25,75 +25,87 @@
 <main class="wrap main">
   <div id="errorBox" class="error" hidden></div>
 
-  <!-- 1. Başlangıç -->
+  <!-- 1. Start -->
   <div id="screenIdle" class="row">
     <section class="card hero">
-      <div class="eyebrow">Yeni oturum</div>
-      <h1>Mülakat simülasyonunu başlatın</h1>
-      <p class="lead">Kamera açılır, ilk adımda kişinin normal hali öğrenilir. Ardından sorular sırayla gelir ve her an davranış NORMAL ya da ANOMALİ olarak işaretlenir. Ham görüntü kaydedilmez, ekranda yalnızca iskelet gösterilir.</p>
-      <div><button id="btnStart" class="btn btn-primary btn-lg"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5 L13 8 L4 13.5 Z" fill="#fff"/></svg>Başlat</button></div>
+      <div class="eyebrow">New session</div>
+      <h1>Start the interview simulation</h1>
+      <p class="lead">The camera turns on and the first step learns the person's normal behaviour. Questions then follow one by one, and behaviour is labelled NORMAL or ANOMALY in real time. No raw video is stored; only a skeleton is shown on screen.</p>
+      <div><button id="btnStart" class="btn btn-primary btn-lg"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5 L13 8 L4 13.5 Z" fill="#fff"/></svg>Start</button></div>
     </section>
     <aside class="card side">
-      <div class="side-title">Hazırlık kontrolü</div>
-      <div class="kv"><span>Kamera</span><b>Başlatınca açılır</b></div>
-      <div class="kv"><span>Koordinatör sunucusu</span><b id="srvShort">—</b></div>
-      <div class="kv"><span>Soru sayısı</span><b id="qCount">—</b></div>
-      <div class="kv last"><span>Soru süresi</span><b id="qSeconds">—</b></div>
+      <div class="side-title">Readiness check</div>
+      <div class="kv"><span>Camera</span><b>Opens on start</b></div>
+      <div class="kv"><span>Coordinator server</span><b id="srvShort">—</b></div>
+      <div class="kv"><span>Questions</span><b id="qCount">—</b></div>
+      <div class="kv last"><span>Time per question</span><b id="qSeconds">—</b></div>
     </aside>
   </div>
 
-  <!-- 2. Oturum -->
+  <!-- 2. Session -->
   <div id="screenRun" class="row" hidden>
     <section class="cam-col">
       <div id="camBox" class="cam">
-        <img id="video" alt="Kişinin iskelet görünümü">
-        <div id="camWait" class="cam-wait">Kamera açılıyor, model hazırlanıyor…</div>
-        <span class="cam-tag">Ham görüntü silinir · yalnızca iskelet</span>
+        <img id="video" alt="Skeleton view of the person">
+        <div id="camWait" class="cam-wait">Opening camera, preparing model…</div>
+        <span class="cam-tag">Raw frames deleted · skeleton only</span>
         <div id="statusBadge" class="badge">—</div>
       </div>
       <div class="metrics">
-        <div class="metric"><div class="m-label">Skor / eşik</div><div id="mScore" class="mono">—</div></div>
-        <div class="metric"><div class="m-label">Yüz sapması</div><div id="mFace" class="mono">—</div></div>
-        <div class="metric"><div class="m-label">Gönderilen uyarı</div><div id="mAlerts" class="mono">0</div></div>
+        <div class="metric"><div class="m-label">Score / threshold</div><div id="mScore" class="mono">—</div></div>
+        <div class="metric"><div class="m-label">Face deviation</div><div id="mFace" class="mono">—</div></div>
+        <div class="metric"><div class="m-label">Alerts sent</div><div id="mAlerts" class="mono">0</div></div>
         <div class="metric"><div class="m-label">FPS</div><div id="mFps" class="mono">—</div></div>
       </div>
     </section>
     <aside class="card qpanel">
       <div class="qhead">
         <span id="phaseTag" class="phase">—</span>
-        <span class="muted small">Adım <span id="stepNo">1</span> / <span id="stepTotal">—</span></span>
+        <span class="muted small">Step <span id="stepNo">1</span> / <span id="stepTotal">—</span></span>
       </div>
       <div id="qText" class="qtext">—</div>
       <div>
-        <div class="timer-row"><span>Kalan süre</span><b id="remainText" class="mono">—</b></div>
+        <div class="timer-row"><span>Time left</span><b id="remainText" class="mono">—</b></div>
         <div class="bar"><div id="barFill" class="bar-fill"></div></div>
-        <div class="muted small hint">Süre bitince bir sonraki soruya otomatik geçilir.</div>
+        <div class="muted small hint">Moves to the next question automatically when time runs out.</div>
       </div>
       <div id="dots" class="dots"></div>
       <div class="actions">
-        <button id="btnNext" class="btn btn-primary">Cevapladı, sonraki soru</button>
-        <button id="btnStop" class="btn btn-danger">Bitir</button>
+        <button id="btnNext" class="btn btn-primary">Answered, next question</button>
+        <button id="btnStop" class="btn btn-danger">Finish</button>
       </div>
     </aside>
   </div>
 
-  <!-- 3. Özet -->
+  <!-- 3. Summary -->
   <section id="screenSummary" class="card summary" hidden>
     <div class="sum-head">
       <div>
-        <div class="eyebrow">Oturum tamamlandı</div>
-        <h1 class="h1-sm">Oturum özeti</h1>
+        <div class="eyebrow">Session complete</div>
+        <h1 class="h1-sm">Session summary</h1>
       </div>
-      <button id="btnReset" class="btn btn-primary">Yeni oturum</button>
+      <button id="btnReset" class="btn btn-primary">New session</button>
+    </div>
+    <div id="decision" class="decision">
+      <div class="decision-icon" aria-hidden="true">
+        <svg id="decIconOk" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 L10 17.5 L19 7"/></svg>
+        <svg id="decIconWarn" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" hidden><path d="M12 4 L21 19 H3 Z"/><path d="M12 10 V13.5"/><path d="M12 16.5 V16.6"/></svg>
+      </div>
+      <div class="decision-body">
+        <div id="decTitle" class="decision-title">—</div>
+        <div id="decText" class="decision-text"></div>
+        <ul id="decFlagged" class="decision-list" hidden></ul>
+        <div class="decision-note">This result is not a determination of guilt or intent. The final decision is made by officers on duty.</div>
+      </div>
     </div>
     <div class="stats">
-      <div class="stat"><div class="m-label">Cevaplanan soru</div><div id="sAnswered" class="stat-val">0</div></div>
-      <div class="stat"><div class="m-label">Anomali (soru bazında)</div><div id="sAnomaly" class="stat-val warn">0</div></div>
-      <div class="stat"><div class="m-label">Kayıtlı ham video</div><div class="stat-val">0</div></div>
+      <div class="stat"><div class="m-label">Questions answered</div><div id="sAnswered" class="stat-val">0</div></div>
+      <div class="stat"><div class="m-label">Flagged questions</div><div id="sFlagged" class="stat-val">0</div></div>
+      <div class="stat"><div class="m-label">Raw video stored</div><div class="stat-val">0</div></div>
     </div>
     <div class="table-box">
       <table>
-        <thead><tr><th>Soru</th><th>Kare</th><th>Göz kırpma</th><th>Ort. hareket</th><th>Anomali</th></tr></thead>
+        <thead><tr><th>Question</th><th>Frames</th><th>Blinks</th><th>Avg. motion</th><th>Anomaly rate</th></tr></thead>
         <tbody id="sumRows"></tbody>
       </table>
     </div>

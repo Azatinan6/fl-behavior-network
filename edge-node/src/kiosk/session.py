@@ -35,6 +35,52 @@ def load_config(path: str = "config.yaml") -> Dict:
         return yaml.safe_load(f)
 
 
+# Oturum sonu karar kuralının varsayılanları (config.yaml içinde "decision:" ile değiştirilebilir)
+DEFAULT_DECISION = {
+    "question_ratio": 0.20,  # Bir soru, pencerelerinin en az bu oranı eşiği geçerse "işaretli" sayılır
+    "min_flagged": 2,  # En az bu kadar işaretli soru varsa ek kontrol
+    "overall_ratio": 0.15,  # ... ya da tüm mülakattaki toplam oran bunu geçerse ek kontrol
+    "min_answered": 2,  # Bundan az soru değerlendirilebildiyse "yetersiz veri"
+}
+
+
+def evaluate_session(rows: List[Dict], decision_cfg: Optional[Dict] = None) -> Dict:
+    """Soru bazlı anomali oranlarından oturum sonu kararını üretir.
+
+    Sonuç bir niyet ya da suç tespiti değildir; yalnızca kişinin görevli
+    incelemesine yönlendirilip yönlendirilmeyeceğini belirtir.
+    Dönen "result": "clear" | "review" | "insufficient".
+    """
+    rule = dict(DEFAULT_DECISION)
+    rule.update(decision_cfg or {})
+
+    interview_rows = [r for r in rows if r["phase"] != "BASELINE" and r["scored"] > 0]
+    flagged = [
+        {"id": r["id"], "text": r["text"], "ratio": r["anomaly_ratio"]}
+        for r in interview_rows
+        if r["anomaly_ratio"] >= rule["question_ratio"]
+    ]
+    total_scored = sum(r["scored"] for r in interview_rows)
+    total_anomalous = sum(r["anomalous"] for r in interview_rows)
+    overall = total_anomalous / total_scored if total_scored else 0.0
+
+    if len(interview_rows) < rule["min_answered"]:
+        result = "insufficient"
+    elif len(flagged) >= rule["min_flagged"] or overall >= rule["overall_ratio"]:
+        result = "review"
+    else:
+        result = "clear"
+
+    return {
+        "result": result,
+        "flagged": flagged,
+        "flagged_count": len(flagged),
+        "evaluated_count": len(interview_rows),
+        "overall_ratio": overall,
+        "rule": rule,
+    }
+
+
 class KioskSession:
     def __init__(self, cfg: Dict, api_client: Optional[CoordinatorApiClient] = None):
         self.cfg = cfg
@@ -277,6 +323,7 @@ class KioskSession:
                             is_anomaly=(combined_score > raw_score.threshold),
                             latency_ms=raw_score.latency_ms,
                         )
+                        interview.record_score(latest_score.is_anomaly)
                         if latest_score.is_anomaly:
                             if not was_anomaly:
                                 interview.record_anomaly()
@@ -348,8 +395,15 @@ class KioskSession:
                 if interview is not None and self._error is None:
                     interview.print_session_summary()
                     rows = interview.summary_rows()
+                    decision = evaluate_session(rows, cfg.get("decision"))
+                    labels = {"clear": "EK KONTROL GEREKMİYOR", "review": "EK KONTROL GEREKLİ", "insufficient": "YETERSİZ VERİ"}
+                    print(
+                        f"[KARAR] {labels[decision['result']]} | işaretli soru: {decision['flagged_count']}/"
+                        f"{decision['evaluated_count']} | toplam anomali oranı: {decision['overall_ratio']:.1%}"
+                    )
                     self._summary = {
                         "rows": rows,
+                        "decision": decision,
                         "answered": sum(1 for r in rows if r["phase"] != "BASELINE"),
                         "alerts": alerts,
                         "anomaly_total": sum(r["anomalies"] for r in rows),
