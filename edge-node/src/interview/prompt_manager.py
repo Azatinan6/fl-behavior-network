@@ -10,9 +10,9 @@ class InterviewPromptManager:
         self.question_started_at = time.time()
         self.finished = False
 
-        # Her soru i�in �zet istatistikler (Ad�m 4'te anomali skoru da buraya eklenecek)
+        # Her soru için özet istatistikler (kare, göz kırpma, hareket, anomali sayısı)
         self.stats = {
-            q["id"]: {"frames": 0, "blinks": 0, "motion_sum": 0.0}
+            q["id"]: {"frames": 0, "blinks": 0, "motion_sum": 0.0, "anomalies": 0}
             for q in questions
         }
         self._was_blinking = False
@@ -33,13 +33,18 @@ class InterviewPromptManager:
         st["frames"] += 1
         st["motion_sum"] += motion_energy
 
-        # Y�kselen kenar kontrol� (tek g�z k�rpmay� 1 kez say)
+        # Yükselen kenar kontrolü (tek göz kırpmayı 1 kez say)
         if is_blinking and not self._was_blinking:
             st["blinks"] += 1
         self._was_blinking = is_blinking
 
         if self.remaining_seconds() <= 0.0:
             self.next_question()
+
+    def record_anomaly(self) -> None:
+        """Geçerli soruda yeni bir anomali başladığında çağrılır."""
+        if not self.finished:
+            self.stats[self.current_question()["id"]]["anomalies"] += 1
 
     def next_question(self) -> None:
         if self.current_idx + 1 < len(self.questions):
@@ -48,6 +53,26 @@ class InterviewPromptManager:
         else:
             self.finished = True
 
+    def summary_rows(self) -> List[Dict]:
+        """Ekrana gelmiş soruların özetini sözlük listesi olarak döndürür."""
+        rows = []
+        for idx, q in enumerate(self.questions):
+            if idx > self.current_idx:
+                break
+            st = self.stats[q["id"]]
+            rows.append(
+                {
+                    "id": q["id"],
+                    "phase": q["phase"],
+                    "text": q["text"],
+                    "frames": st["frames"],
+                    "blinks": st["blinks"],
+                    "avg_motion": st["motion_sum"] / max(st["frames"], 1),
+                    "anomalies": st["anomalies"],
+                }
+            )
+        return rows
+
     def print_session_summary(self) -> None:
         print("\n=== INTERVIEW BEHAVIORAL SUMMARY (ZERO RAW VIDEO STORED) ===")
         for q in self.questions:
@@ -55,5 +80,6 @@ class InterviewPromptManager:
             avg_motion = st["motion_sum"] / max(st["frames"], 1)
             print(
                 f"[{q['id']:14s}] frames={st['frames']:4d} | "
-                f"blinks={st['blinks']:2d} | avg_motion={avg_motion:.4f} | {q['text']}"
+                f"blinks={st['blinks']:2d} | avg_motion={avg_motion:.4f} | "
+                f"anomalies={st['anomalies']:2d} | {q['text']}"
             )
