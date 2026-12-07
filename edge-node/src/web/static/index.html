@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,105 +7,282 @@
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header class="topbar">
-  <div class="wrap topbar-inner">
+
+<!-- Canlı hareketli Apple Aurora arka planı -->
+<div class="aurora" aria-hidden="true">
+  <span class="orb orb-1"></span>
+  <span class="orb orb-2"></span>
+  <span class="orb orb-3"></span>
+</div>
+
+<!-- Yüzen Dinamik Üst Çubuk (Floating Glass Dock) -->
+<header class="dock-wrap">
+  <div class="dock">
     <div class="brand">
-      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#1D4ED8"/><circle cx="14" cy="9" r="3" fill="none" stroke="#fff" stroke-width="2"/><path d="M7 21 L14 14 L21 21 M14 14 V12" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
-      <strong>FL Behavior Network</strong>
-      <span class="muted">Kiosk Simulation</span>
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 28 28">
+          <circle cx="14" cy="8.5" r="3.2" fill="none" stroke="currentColor" stroke-width="2.3"/>
+          <path d="M6.5 21.5 L14 14.2 L21.5 21.5 M14 14.2 V11.7" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <strong>FL Behavior</strong>
+        <span class="brand-sep">·</span>
+        <span class="muted">Kiosk</span>
+      </div>
     </div>
-    <div class="pills">
+
+    <div class="dock-pills">
       <span id="srvPill" class="pill"><span class="dot"></span><span id="srvText">Connecting…</span></span>
-      <span class="pill pill-gray">Node: <b id="nodeName">—</b></span>
-      <span class="pill pill-gray">Model: <b id="flText">—</b></span>
+      <span class="pill pill-subtle"><span class="pill-k">Node</span> <b id="nodeName">—</b></span>
+      <span class="pill pill-subtle"><span class="pill-k">Model</span> <b id="flText">—</b></span>
+    </div>
+
+    <div class="segmented" role="group" aria-label="Appearance">
+      <button id="themeLight" class="seg-btn" type="button" title="Light mode">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+      </button>
+      <button id="themeDark" class="seg-btn active" type="button" title="Dark mode">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
     </div>
   </div>
 </header>
 
-<main class="wrap main">
+<main class="stage">
   <div id="errorBox" class="error" hidden></div>
 
-  <!-- 1. Start -->
-  <div id="screenIdle" class="row">
-    <section class="card hero">
-      <div class="eyebrow">New session</div>
-      <h1>Start the interview simulation</h1>
-      <p class="lead">The camera turns on and the first step learns the person's normal behaviour. Questions then follow one by one, and behaviour is labelled NORMAL or ANOMALY in real time. No raw video is stored; only a skeleton is shown on screen.</p>
-      <div><button id="btnStart" class="btn btn-primary btn-lg"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5 L13 8 L4 13.5 Z" fill="#fff"/></svg>Start</button></div>
-    </section>
-    <aside class="card side">
-      <div class="side-title">Readiness check</div>
-      <div class="kv"><span>Camera</span><b>Opens on start</b></div>
-      <div class="kv"><span>Coordinator server</span><b id="srvShort">—</b></div>
-      <div class="kv"><span>Questions</span><b id="qCount">—</b></div>
-      <div class="kv last"><span>Time per question</span><b id="qSeconds">—</b></div>
-    </aside>
-  </div>
+  <!-- 1. START (KUTUSUZ AÇIK SAHNE + CANLI 3D HOLOGRAM) -->
+  <section id="screenIdle" class="screen screen-idle">
+    <div class="hero-grid">
+      <div class="hero-copy anim-rise">
+        <div class="eyebrow">
+          <span class="pulse-ring"></span>
+          <span>Zero-Trust Edge AI · Ready</span>
+        </div>
 
-  <!-- 2. Session -->
-  <div id="screenRun" class="row" hidden>
-    <section class="cam-col">
-      <div id="camBox" class="cam">
-        <img id="video" alt="Skeleton view of the person">
-        <div id="camWait" class="cam-wait">Opening camera, preparing model…</div>
-        <span class="cam-tag">Raw frames deleted · skeleton only</span>
-        <div id="statusBadge" class="badge">—</div>
-      </div>
-      <div class="metrics">
-        <div class="metric"><div class="m-label">Score / threshold</div><div id="mScore" class="mono">—</div></div>
-        <div class="metric"><div class="m-label">Face deviation</div><div id="mFace" class="mono">—</div></div>
-        <div class="metric"><div class="m-label">Alerts sent</div><div id="mAlerts" class="mono">0</div></div>
-        <div class="metric"><div class="m-label">FPS</div><div id="mFps" class="mono">—</div></div>
-      </div>
-    </section>
-    <aside class="card qpanel">
-      <div class="qhead">
-        <span id="phaseTag" class="phase">—</span>
-        <span class="muted small">Step <span id="stepNo">1</span> / <span id="stepTotal">—</span></span>
-      </div>
-      <div id="qText" class="qtext">—</div>
-      <div>
-        <div class="timer-row"><span>Time left</span><b id="remainText" class="mono">—</b></div>
-        <div class="bar"><div id="barFill" class="bar-fill"></div></div>
-        <div class="muted small hint">Moves to the next question automatically when time runs out.</div>
-      </div>
-      <div id="dots" class="dots"></div>
-      <div class="actions">
-        <button id="btnNext" class="btn btn-primary">Answered, next question</button>
-        <button id="btnStop" class="btn btn-danger">Finish</button>
-      </div>
-    </aside>
-  </div>
+        <h1 class="display-title">
+          Autonomous behavior<br>
+          <span class="grad-text">without identity.</span>
+        </h1>
 
-  <!-- 3. Summary -->
-  <section id="screenSummary" class="card summary" hidden>
-    <div class="sum-head">
-      <div>
-        <div class="eyebrow">Session complete</div>
-        <h1 class="h1-sm">Session summary</h1>
+        <p class="lead">
+          The kiosk calibrates to natural baseline motion, evaluates behavioral deviations in real time, and wipes every raw frame in volatile memory. Only anonymous skeleton kinematics remain.
+        </p>
+
+        <div class="hero-cta">
+          <button id="btnStart" class="btn btn-primary btn-hero" type="button">
+            <span class="btn-sheen" aria-hidden="true"></span>
+            <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.2 2.4 L13.4 8 L4.2 13.6 Z" fill="currentColor"/></svg>
+            <span>Start Simulation</span>
+          </button>
+
+          <div class="readiness-inline">
+            <span class="ri-item"><span>Server</span> <b id="srvShort">—</b></span>
+            <span class="ri-dot">·</span>
+            <span class="ri-item"><b id="qCount">—</b></span>
+            <span class="ri-dot">·</span>
+            <span class="ri-item"><b id="qSeconds" class="mono">—</b> / step</span>
+          </div>
+        </div>
       </div>
-      <button id="btnReset" class="btn btn-primary">New session</button>
+
+      <!-- Sağda canlı etkileşimli 3D İskelet / Sinir Ağı Küresi -->
+      <div class="holo-stage anim-rise delay-1" id="holoStage">
+        <canvas id="idleOrbCanvas" width="460" height="460"></canvas>
+
+        <div class="float-chip chip-tl">
+          <span class="chip-dot green"></span>
+          <div>
+            <div class="chip-k">Camera</div>
+            <div class="chip-v">Opens on start</div>
+          </div>
+        </div>
+
+        <div class="float-chip chip-br">
+          <span class="chip-dot blue"></span>
+          <div>
+            <div class="chip-k">Privacy Layer</div>
+            <div class="chip-v">Raw frames deleted</div>
+          </div>
+        </div>
+
+        <div class="float-chip chip-bl">
+          <span class="chip-dot purple"></span>
+          <div>
+            <div class="chip-k">DP-FedAvg</div>
+            <div class="chip-v">L2 Clip · Gaussian σ</div>
+          </div>
+        </div>
+      </div>
     </div>
-    <div id="decision" class="decision">
+
+    <!-- Alt şerit: kutusuz, ince cam ayraçlı özellik bandı -->
+    <div class="feature-ribbon anim-rise delay-2">
+      <div class="feat">
+        <div class="feat-num">01</div>
+        <div>
+          <div class="feat-title">Identity-Free Perception</div>
+          <p class="feat-desc">MediaPipe landmarks extracted in RAM; zero images or video ever written to disk.</p>
+        </div>
+      </div>
+      <div class="feat">
+        <div class="feat-num">02</div>
+        <div>
+          <div class="feat-title">Unsupervised ST-GCN</div>
+          <p class="feat-desc">Dynamic per-person threshold τ adapts automatically during baseline calibration.</p>
+        </div>
+      </div>
+      <div class="feat">
+        <div class="feat-num">03</div>
+        <div>
+          <div class="feat-title">Federated &amp; Differentially Private</div>
+          <p class="feat-desc">Only noisy, clipped parameter updates leave the node during collaborative rounds.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. LIVE SESSION (TİYATRO EKRANI + YÜZEN HUD) -->
+  <section id="screenRun" class="screen screen-run" hidden>
+    <div class="run-grid">
+      <div class="theater-col">
+        <div id="camBox" class="theater">
+          <img id="video" alt="Skeleton view of the person">
+
+          <div id="camWait" class="cam-wait">
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Initializing camera &amp; ST-GCN model…</span>
+          </div>
+
+          <div class="hud-top">
+            <span class="hud-pill">
+              <span class="live-dot"></span>
+              Raw frames deleted · skeleton only
+            </span>
+            <div id="statusBadge" class="badge">—</div>
+          </div>
+
+          <!-- Video altındaki yüzen şeffaf telemetri şeridi -->
+          <div class="hud-bottom">
+            <div class="hud-stat">
+              <span>Score / τ</span>
+              <b id="mScore" class="mono">—</b>
+            </div>
+            <div class="hud-divider"></div>
+            <div class="hud-stat">
+              <span>Face Dev</span>
+              <b id="mFace" class="mono">—</b>
+            </div>
+            <div class="hud-divider"></div>
+            <div class="hud-stat">
+              <span>Alerts</span>
+              <b id="mAlerts" class="mono">0</b>
+            </div>
+            <div class="hud-divider"></div>
+            <div class="hud-stat">
+              <span>FPS</span>
+              <b id="mFps" class="mono">—</b>
+            </div>
+          </div>
+        </div>
+
+        <!-- Canlı dalga formu (kutusuz cam şerit) -->
+        <div class="wave-strip">
+          <div class="wave-head">
+            <span class="wave-title">Live Reconstruction Error E(t) vs. Threshold τ</span>
+            <span class="wave-legend">
+              <span><i class="wl-dot score"></i>Score</span>
+              <span><i class="wl-dot thr"></i>Threshold τ</span>
+            </span>
+          </div>
+          <canvas id="sparkCanvas" height="68"></canvas>
+        </div>
+      </div>
+
+      <!-- Sağ Soru Kontrol Paneli (Akıcı Yüzen Cam) -->
+      <aside class="qglass">
+        <div class="qhead">
+          <span id="phaseTag" class="phase">—</span>
+          <span class="step-pill">Step <b id="stepNo">1</b> / <span id="stepTotal">—</span></span>
+        </div>
+
+        <div id="qText" class="qtext">—</div>
+
+        <div class="timer-zone">
+          <div class="timer-row">
+            <span>Remaining</span>
+            <b id="remainText" class="mono">—</b>
+          </div>
+          <div class="bar"><div id="barFill" class="bar-fill"></div></div>
+          <div class="hint">Advances automatically when the timer completes.</div>
+        </div>
+
+        <div id="dots" class="dots" aria-label="Session progress"></div>
+
+        <div class="actions">
+          <button id="btnNext" class="btn btn-primary" type="button">
+            <span class="btn-sheen" aria-hidden="true"></span>
+            <span>Answered, next question</span>
+          </button>
+          <button id="btnStop" class="btn btn-ghost-danger" type="button">Finish Session</button>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 3. SUMMARY (RAPOR SAHNESİ) -->
+  <section id="screenSummary" class="screen screen-summary" hidden>
+    <div class="sum-top anim-rise">
+      <div>
+        <div class="eyebrow"><span class="pulse-ring"></span><span>Session Complete</span></div>
+        <h1 class="sum-title">Behavioral Assessment</h1>
+      </div>
+      <button id="btnReset" class="btn btn-primary" type="button">
+        <span class="btn-sheen" aria-hidden="true"></span>
+        <span>New Session</span>
+      </button>
+    </div>
+
+    <div id="decision" class="decision anim-rise delay-1">
       <div class="decision-icon" aria-hidden="true">
-        <svg id="decIconOk" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 L10 17.5 L19 7"/></svg>
-        <svg id="decIconWarn" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" hidden><path d="M12 4 L21 19 H3 Z"/><path d="M12 10 V13.5"/><path d="M12 16.5 V16.6"/></svg>
+        <svg id="decIconOk" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 L10 17.5 L19 7"/></svg>
+        <svg id="decIconWarn" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" hidden><path d="M12 4 L21 19 H3 Z"/><path d="M12 10 V13.5"/><path d="M12 16.5 V16.6"/></svg>
       </div>
       <div class="decision-body">
         <div id="decTitle" class="decision-title">—</div>
         <div id="decText" class="decision-text"></div>
         <ul id="decFlagged" class="decision-list" hidden></ul>
-        <div class="decision-note">This result is not a determination of guilt or intent. The final decision is made by officers on duty.</div>
+        <div class="decision-note">This result is not a determination of guilt or intent. Final decisions are always made by officers on duty.</div>
       </div>
     </div>
-    <div class="stats">
-      <div class="stat"><div class="m-label">Questions answered</div><div id="sAnswered" class="stat-val">0</div></div>
-      <div class="stat"><div class="m-label">Flagged questions</div><div id="sFlagged" class="stat-val">0</div></div>
-      <div class="stat"><div class="m-label">Raw video stored</div><div class="stat-val">0</div></div>
+
+    <div class="stat-strip anim-rise delay-1">
+      <div class="stat-item">
+        <div class="stat-k">Questions answered</div>
+        <div id="sAnswered" class="stat-val mono">0</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-k">Flagged questions</div>
+        <div id="sFlagged" class="stat-val mono">0</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-k">Raw video stored</div>
+        <div class="stat-val mono">0</div>
+      </div>
     </div>
-    <div class="table-box">
+
+    <div class="table-glass anim-rise delay-2">
       <table>
-        <thead><tr><th>Question</th><th>Frames</th><th>Blinks</th><th>Avg. motion</th><th>Anomaly rate</th></tr></thead>
+        <thead>
+          <tr>
+            <th>Question</th>
+            <th class="th-num">Frames</th>
+            <th class="th-num">Blinks</th>
+            <th class="th-num">Avg. motion</th>
+            <th>Anomaly rate</th>
+          </tr>
+        </thead>
         <tbody id="sumRows"></tbody>
       </table>
     </div>
