@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FL Behavior Network · Live Edge AI Kiosk</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+
+<div class="aurora" aria-hidden="true">
+  <span class="orb orb-1"></span>
+  <span class="orb orb-2"></span>
+  <span class="orb orb-3"></span>
+</div>
+
+<!-- Hidden video element for local browser-only camera capture (never rendered or uploaded) -->
+<video id="hiddenCam" playsinline muted autoplay class="hidden-cam"></video>
+
+<!-- Floating macOS Glass Dock -->
+<header class="dock-wrap">
+  <div class="dock">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 28 28">
+          <circle cx="14" cy="8.5" r="3.2" fill="none" stroke="currentColor" stroke-width="2.3"/>
+          <path d="M6.5 21.5 L14 14.2 L21.5 21.5 M14 14.2 V11.7" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="brand-text">
+        <strong>FL Behavior Network</strong>
+        <span class="brand-sep">·</span>
+        <span class="muted">Live Edge Kiosk</span>
+      </div>
+    </div>
+
+    <div class="dock-pills">
+      <span id="modePill" class="pill on"><span class="dot"></span><span id="modeText">Browser Edge AI</span></span>
+      <span class="pill pill-subtle"><span class="pill-k">Model</span> <b>ST-GCN · DP-FedAvg</b></span>
+      <a class="pill pill-link" href="https://github.com/azatinan6/fl-behavior-network" target="_blank" rel="noopener">
+        GitHub ↗
+      </a>
+    </div>
+
+    <div class="segmented" role="group" aria-label="Appearance">
+      <button id="themeLight" class="seg-btn" type="button" title="Light mode">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+      </button>
+      <button id="themeDark" class="seg-btn active" type="button" title="Dark mode">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="stage">
+  <div id="errorBox" class="error" hidden></div>
+
+  <!-- 1. IDLE SCREEN -->
+  <section id="screenIdle" class="screen screen-idle">
+    <div class="hero-grid">
+      <div class="hero-copy anim-rise">
+        <div class="eyebrow">
+          <span class="pulse-ring"></span>
+          <span>Privacy-Preserving Border Kiosk · Zero Raw Video</span>
+        </div>
+
+        <h1 class="display-title">
+          Autonomous behavior<br>
+          <span class="grad-text">without identity.</span>
+        </h1>
+
+        <p class="lead">
+          Runs 100% locally in your browser using MediaPipe landmarks. The kiosk calibrates to your natural 15-second baseline, scores behavioral deviations in real time, and never stores or uploads a single video frame.
+        </p>
+
+        <div class="hero-cta">
+          <div class="cta-row">
+            <button id="btnStartCam" class="btn btn-primary btn-hero" type="button">
+              <span class="btn-sheen" aria-hidden="true"></span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+              <span>Start with Camera</span>
+            </button>
+
+            <button id="btnStartDemo" class="btn btn-secondary btn-hero" type="button">
+              <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.2 2.4 L13.4 8 L4.2 13.6 Z" fill="currentColor"/></svg>
+              <span>Try Demo (No Camera)</span>
+            </button>
+          </div>
+
+          <div class="readiness-inline">
+            <span class="ri-item"><span>Processing</span> <b class="status-on">On-Device (WASM)</b></span>
+            <span class="ri-dot">·</span>
+            <span class="ri-item"><b>6 steps (1 cal + 5 Qs)</b></span>
+            <span class="ri-dot">·</span>
+            <span class="ri-item"><b class="mono">15 s</b> / step</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3D Skeleton Hologram -->
+      <div class="holo-stage anim-rise delay-1">
+        <canvas id="idleOrbCanvas" width="440" height="440"></canvas>
+
+        <div class="float-chip chip-tl">
+          <span class="chip-dot green"></span>
+          <div>
+            <div class="chip-k">ShanghaiTech AUC</div>
+            <div class="chip-v mono">0.666 vs 0.677</div>
+          </div>
+        </div>
+
+        <div class="float-chip chip-br">
+          <span class="chip-dot blue"></span>
+          <div>
+            <div class="chip-k">Privacy (MIA AUC)</div>
+            <div class="chip-v mono">~0.50 Random</div>
+          </div>
+        </div>
+
+        <div class="float-chip chip-bl">
+          <span class="chip-dot purple"></span>
+          <div>
+            <div class="chip-k">Full Stack</div>
+            <div class="chip-v">PyTorch · Spring Boot</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Architecture & Benchmark Ribbon for Recruiters -->
+    <div class="feature-ribbon anim-rise delay-2">
+      <div class="feat">
+        <div class="feat-num">01</div>
+        <div>
+          <div class="feat-title">Identity-Free Perception</div>
+          <p class="feat-desc">Extracts 13 upper-body joints and 478 facial landmarks in memory; raw camera frames are discarded immediately.</p>
+        </div>
+      </div>
+      <div class="feat">
+        <div class="feat-num">02</div>
+        <div>
+          <div class="feat-title">Lightweight ST-GCN (~7.8K params)</div>
+          <p class="feat-desc">Unsupervised spatio-temporal anomaly detection combining 40% posture, 60% motion, and facial deviation against personal threshold τ.</p>
+        </div>
+      </div>
+      <div class="feat">
+        <div class="feat-num">03</div>
+        <div>
+          <div class="feat-title">Zero-Trust DP-FedAvg Network</div>
+          <p class="feat-desc">Full system pairs Python edge nodes with a Java 21 Spring Boot &amp; PostgreSQL coordinator using L2 clipping and Gaussian noise.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. RUNNING SESSION -->
+  <section id="screenRun" class="screen screen-run" hidden>
+    <div class="run-grid">
+      <div class="theater-col">
+        <div id="camBox" class="theater">
+          <canvas id="liveCanvas" width="960" height="540"></canvas>
+
+          <div id="camWait" class="cam-wait">
+            <span class="spinner" aria-hidden="true"></span>
+            <span id="camWaitText">Loading MediaPipe WASM models…</span>
+          </div>
+
+          <div class="hud-top">
+            <span class="hud-pill">
+              <span class="live-dot"></span>
+              <span id="hudSourceTag">Raw frames deleted · skeleton only</span>
+            </span>
+            <div id="statusBadge" class="badge">STARTING</div>
+          </div>
+
+          <div class="hud-bottom">
+            <div class="hud-stat">
+              <span>Score / τ</span>
+              <b id="mScore" class="mono">— / —</b>
+            </div>
+            <div class="hud-divider"></div>
+            <div class="hud-stat">
+              <span>Face Dev</span>
+              <b id="mFace" class="mono">—</b>
+            </div>
+            <div class="hud-divider"></div>
+            <div class="hud-stat">
+              <span>Alerts</span>
+              <b id="mAlerts" class="mono">0</b>
+            </div>
+            <div class="hud-divider"></div>
+            <div class="hud-stat">
+              <span>FPS</span>
+              <b id="mFps" class="mono">—</b>
+            </div>
+          </div>
+        </div>
+
+        <div class="wave-strip">
+          <div class="wave-head">
+            <span class="wave-title">Live Reconstruction Error E(t) vs. Personal Threshold τ</span>
+            <span class="wave-legend">
+              <span><i class="wl-dot score"></i>Score</span>
+              <span><i class="wl-dot thr"></i>Threshold τ</span>
+            </span>
+          </div>
+          <canvas id="sparkCanvas" height="68"></canvas>
+        </div>
+      </div>
+
+      <aside class="qglass">
+        <div class="qhead">
+          <span id="phaseTag" class="phase cal">CALIBRATION</span>
+          <span class="step-pill">Step <b id="stepNo">1</b> / <span id="stepTotal">6</span></span>
+        </div>
+
+        <div id="qText" class="qtext">Preparing camera and model…</div>
+
+        <div class="timer-zone">
+          <div class="timer-row">
+            <span>Remaining</span>
+            <b id="remainText" class="mono">15.0 s</b>
+          </div>
+          <div class="bar"><div id="barFill" class="bar-fill"></div></div>
+          <div class="hint">Advances automatically when the timer completes.</div>
+        </div>
+
+        <div id="dots" class="dots" aria-label="Session progress"></div>
+
+        <div class="actions">
+          <button id="btnSpike" class="btn btn-warning" type="button" hidden>
+            Simulate Anomaly Movement
+          </button>
+          <button id="btnNext" class="btn btn-primary" type="button">
+            <span>Finish calibration, go to questions</span>
+          </button>
+          <button id="btnStop" class="btn btn-ghost-danger" type="button">Finish Session</button>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 3. SUMMARY SCREEN -->
+  <section id="screenSummary" class="screen screen-summary" hidden>
+    <div class="sum-top anim-rise">
+      <div>
+        <div class="eyebrow"><span class="pulse-ring"></span><span>Session Complete</span></div>
+        <h1 class="sum-title">Behavioral Assessment</h1>
+      </div>
+      <button id="btnReset" class="btn btn-primary" type="button">
+        <span>New Session</span>
+      </button>
+    </div>
+
+    <div id="decision" class="decision anim-rise delay-1">
+      <div class="decision-icon" aria-hidden="true">
+        <svg id="decIconOk" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 L10 17.5 L19 7"/></svg>
+        <svg id="decIconWarn" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" hidden><path d="M12 4 L21 19 H3 Z"/><path d="M12 10 V13.5"/><path d="M12 16.5 V16.6"/></svg>
+      </div>
+      <div class="decision-body">
+        <div id="decTitle" class="decision-title">—</div>
+        <div id="decText" class="decision-text"></div>
+        <ul id="decFlagged" class="decision-list" hidden></ul>
+        <div class="decision-note">This result is not a determination of guilt or intent. Final decisions are always made by officers on duty.</div>
+      </div>
+    </div>
+
+    <div class="stat-strip anim-rise delay-1">
+      <div class="stat-item">
+        <div class="stat-k">Questions answered</div>
+        <div id="sAnswered" class="stat-val mono">0</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-k">Flagged questions</div>
+        <div id="sFlagged" class="stat-val mono">0 / 0</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-k">Raw video stored</div>
+        <div class="stat-val mono">0 bytes</div>
+      </div>
+    </div>
+
+    <div class="table-glass anim-rise delay-2">
+      <table>
+        <thead>
+          <tr>
+            <th>Question</th>
+            <th class="th-num">Frames</th>
+            <th class="th-num">Blinks</th>
+            <th class="th-num">Avg. motion</th>
+            <th>Anomaly rate</th>
+          </tr>
+        </thead>
+        <tbody id="sumRows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>
