@@ -48,5 +48,5 @@ interview:
 
 federated:
   enabled: true
-  clip_norm: 1.0           # C: L2 norm kırpma sınırı
+  clip_norm: 10.0          # C: L2 norm kırpma sınırı (kioskta ölçülen ||dW|| ~9; C=1 güncellemeyi ~9 kat küçültüyordu)
   noise_multiplier: 0.05   # sigma: Gauss DP gürültü çarpanı
